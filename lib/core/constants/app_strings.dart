@@ -2,7 +2,7 @@ class AppStrings {
   const AppStrings._();
 
   // ═══════════════════════════════════════
-  // App General
+  // App General // app general
   // ═══════════════════════════════════════
   static const String appName = 'Nizaaam';
   static const String navMobileServices = 'Mobile Services';
