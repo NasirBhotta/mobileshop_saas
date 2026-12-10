@@ -10,7 +10,7 @@ import 'mobile_nav.dart';
 class AppLayout extends ConsumerWidget {
   final Widget child;
   final int currentIndex;
-
+// comment added
   const AppLayout({super.key, required this.child, required this.currentIndex});
 
   @override
