@@ -7,7 +7,7 @@ import 'package:mobileshop_saas/features/buyin/data/repositories/customer_purcha
 final customerPurchaseRepositoryProvider = Provider<CustomerPurchaseRepository>((ref) {
   return CustomerPurchaseRepository();
 });
-
+// commented
 final customerPurchasesQueryProvider = StateProvider.autoDispose<String>((ref) => '');
 
 final customerPurchasesProvider = FutureProvider.autoDispose<List<CustomerPurchaseModel>>((ref) async {
