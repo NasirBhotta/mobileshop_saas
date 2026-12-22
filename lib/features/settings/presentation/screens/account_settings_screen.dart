@@ -108,6 +108,8 @@ class _SettingsContent extends ConsumerWidget {
             const _SecuritySection(),
             const SizedBox(height: 12),
             _DataSyncSection(settings: settings, saving: saving),
+            const SizedBox(height: 12),
+            _PrivacyLegalSection(settings: settings, saving: saving),
           ],
         );
         final branches =
@@ -1355,6 +1357,246 @@ Future<void> _showBranchDialog(
   nameController.dispose();
   addressController.dispose();
   cityController.dispose();
+}
+
+class _PrivacyLegalSection extends ConsumerWidget {
+  final AccountSettingsData settings;
+  final bool saving;
+
+  const _PrivacyLegalSection({required this.settings, required this.saving});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return _SettingsCard(
+      title: 'Privacy & Account',
+      subtitle: 'Privacy policy and account deletion',
+      icon: Icons.privacy_tip_rounded,
+      child: Column(
+        children: [
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const CircleAvatar(child: Icon(Icons.policy_rounded)),
+            title: const Text('Privacy Policy'),
+            subtitle: const Text(
+              'View how Nizaaam handles your data and permissions',
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => context.push('/privacy-policy'),
+          ),
+          const Divider(height: 12),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: CircleAvatar(
+              backgroundColor: AppColors.error.withValues(alpha: 0.12),
+              foregroundColor: AppColors.error,
+              child: const Icon(Icons.delete_forever_rounded),
+            ),
+            title: const Text(
+              'Delete Account',
+              style: TextStyle(
+                color: AppColors.error,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            subtitle: const Text(
+              'Permanently disable login and erase your personal profile data',
+            ),
+            trailing: const Icon(
+              Icons.chevron_right_rounded,
+              color: AppColors.error,
+            ),
+            onTap:
+                saving
+                    ? null
+                    : () => _showDeleteAccountDialog(context, ref, settings),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+Future<void> _showDeleteAccountDialog(
+  BuildContext context,
+  WidgetRef ref,
+  AccountSettingsData settings,
+) async {
+  final deleted = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (dialogContext) => _DeleteAccountDialog(settings: settings),
+  );
+  if (deleted == true && context.mounted) {
+    _message(context, 'Account deleted permanently.');
+    context.go('/login');
+  }
+}
+
+class _DeleteAccountDialog extends ConsumerStatefulWidget {
+  final AccountSettingsData settings;
+
+  const _DeleteAccountDialog({required this.settings});
+
+  @override
+  ConsumerState<_DeleteAccountDialog> createState() =>
+      _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends ConsumerState<_DeleteAccountDialog> {
+  final _reasonController = TextEditingController();
+  final _confirmController = TextEditingController();
+  bool _submitting = false;
+  String? _errorText;
+
+  bool get _canDelete =>
+      !_submitting && _confirmController.text.trim().toUpperCase() == 'DELETE';
+
+  @override
+  void initState() {
+    super.initState();
+    _confirmController.addListener(_onConfirmChanged);
+  }
+
+  void _onConfirmChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _confirmController.removeListener(_onConfirmChanged);
+    _reasonController.dispose();
+    _confirmController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_canDelete) return;
+    setState(() {
+      _submitting = true;
+      _errorText = null;
+    });
+
+    final error = await ref
+        .read(accountSettingsControllerProvider.notifier)
+        .deleteAccount(reason: _reasonController.text);
+
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.of(context).pop(true);
+    } else {
+      setState(() {
+        _submitting = false;
+        _errorText = error;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isOwner = widget.settings.role.toLowerCase() == 'owner';
+
+    return AlertDialog(
+      title: const Row(
+        children: [
+          Icon(Icons.warning_amber_rounded, color: AppColors.error),
+          SizedBox(width: 8),
+          Expanded(child: Text('Delete Account?')),
+        ],
+      ),
+      content: SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'This action is permanent. Your login will be removed and your '
+                'personal profile details (name, email, phone, and PIN) will be erased.',
+              ),
+              const SizedBox(height: 8),
+              Text(
+                isOwner
+                    ? 'If other active staff accounts exist in your shop, deactivate them or transfer ownership first. For a solo shop, shop access will be suspended.'
+                    : 'Your access to this shop workspace will be permanently revoked.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _reasonController,
+                enabled: !_submitting,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Reason (optional)',
+                  hintText: 'Why are you deleting your account?',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _confirmController,
+                enabled: !_submitting,
+                autocorrect: false,
+                textCapitalization: TextCapitalization.characters,
+                decoration: const InputDecoration(
+                  labelText: 'Type DELETE to confirm',
+                  hintText: 'DELETE',
+                ),
+              ),
+              if (_errorText != null) ...[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.error.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: AppColors.error.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Text(
+                    _errorText!,
+                    style: const TextStyle(
+                      color: AppColors.error,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed:
+              _submitting ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.error,
+            foregroundColor: Colors.white,
+          ),
+          onPressed: _canDelete ? _submit : null,
+          icon:
+              _submitting
+                  ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                  : const Icon(Icons.delete_forever_rounded),
+          label: Text(_submitting ? 'Deleting...' : 'Delete Account'),
+        ),
+      ],
+    );
+  }
 }
 
 void _message(BuildContext context, String text) {

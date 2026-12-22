@@ -166,6 +166,7 @@ class _ReportFilters extends ConsumerWidget {
               error: (_, _) => const SizedBox.shrink(),
               data: (categories) {
                 return DropdownButtonFormField<String>(
+                  key: ValueKey(selectedCategoryId),
                   initialValue: selectedCategoryId ?? '__all__',
                   isExpanded: true,
                   decoration: const InputDecoration(

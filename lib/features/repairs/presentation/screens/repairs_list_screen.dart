@@ -17,6 +17,7 @@ import 'package:mobileshop_saas/features/accounts/data/models/account_models.dar
 import 'package:mobileshop_saas/features/accounts/presentation/providers/accounts_provider.dart';
 import 'package:mobileshop_saas/features/pos/data/models/sale_payment_model.dart';
 import 'package:mobileshop_saas/features/pos/domain/pos_payment_account_policy.dart';
+import 'package:mobileshop_saas/features/repairs/data/services/repair_photo_url_service.dart';
 import 'package:mobileshop_saas/features/repairs/data/services/thermal_receipt_service.dart';
 import 'package:mobileshop_saas/features/settings/presentation/providers/receipt_settings_provider.dart';
 import 'package:mobileshop_saas/features/settings/data/models/receipt_configuration_model.dart';
@@ -593,7 +594,6 @@ class _RepairTicketDetailsState extends ConsumerState<_RepairTicketDetails> {
                     separatorBuilder: (_, _) => const SizedBox(width: 8),
                     itemBuilder: (context, index) {
                       final path = ticket.photoPaths[index];
-                      final isLocal = !kIsWeb && File(path).existsSync();
                       return GestureDetector(
                         onTap: () {
                           showDialog<void>(
@@ -611,16 +611,11 @@ class _RepairTicketDetailsState extends ConsumerState<_RepairTicketDetails> {
                                           borderRadius: BorderRadius.circular(
                                             12,
                                           ),
-                                          child:
-                                              isLocal
-                                                  ? Image.file(
-                                                    File(path),
-                                                    fit: BoxFit.contain,
-                                                  )
-                                                  : Image.network(
-                                                    path,
-                                                    fit: BoxFit.contain,
-                                                  ),
+                                          child: _RepairPhotoImage(
+                                            path: path,
+                                            fit: BoxFit.contain,
+                                            iconSize: 32,
+                                          ),
                                         ),
                                       ),
                                       IconButton(
@@ -654,20 +649,10 @@ class _RepairTicketDetailsState extends ConsumerState<_RepairTicketDetails> {
                                 color: Theme.of(context).dividerColor,
                               ),
                             ),
-                            child:
-                                isLocal
-                                    ? Image.file(File(path), fit: BoxFit.cover)
-                                    : Image.network(
-                                      path,
-                                      fit: BoxFit.cover,
-                                      errorBuilder:
-                                          (_, _, _) => const Center(
-                                            child: Icon(
-                                              Icons.broken_image_outlined,
-                                              size: 20,
-                                            ),
-                                          ),
-                                    ),
+                            child: _RepairPhotoImage(
+                              path: path,
+                              fit: BoxFit.cover,
+                            ),
                           ),
                         ),
                       );
@@ -1536,6 +1521,116 @@ class _RepairTicketCard extends StatelessWidget {
   }
 }
 
+class _RepairPhotoImage extends StatefulWidget {
+  final String path;
+  final BoxFit fit;
+  final double iconSize;
+
+  const _RepairPhotoImage({
+    required this.path,
+    required this.fit,
+    this.iconSize = 20,
+  });
+
+  @override
+  State<_RepairPhotoImage> createState() => _RepairPhotoImageState();
+}
+
+class _RepairPhotoImageState extends State<_RepairPhotoImage> {
+  String? _resolvedUrl;
+  bool _loading = false;
+  bool _failed = false;
+
+  bool get _isLocal =>
+      !kIsWeb &&
+      !RepairPhotoUrlService.isUploadedReference(widget.path) &&
+      File(widget.path).existsSync();
+
+  @override
+  void initState() {
+    super.initState();
+    _initSource();
+  }
+
+  @override
+  void didUpdateWidget(covariant _RepairPhotoImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.path != widget.path) {
+      _initSource();
+    }
+  }
+
+  void _initSource() {
+    if (_isLocal) {
+      _resolvedUrl = null;
+      _loading = false;
+      _failed = false;
+      return;
+    }
+
+    final cached = RepairPhotoUrlService.instance.peekCachedUrl(widget.path);
+    if (cached != null) {
+      _resolvedUrl = cached;
+      _loading = false;
+      _failed = false;
+      return;
+    }
+
+    final requestedPath = widget.path;
+    _resolvedUrl = null;
+    _loading = true;
+    _failed = false;
+    RepairPhotoUrlService.instance.resolveUrl(requestedPath).then((url) {
+      if (!mounted || widget.path != requestedPath) return;
+      setState(() {
+        _resolvedUrl = url;
+        _loading = false;
+        _failed = url == null;
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isLocal) {
+      return Image.file(
+        File(widget.path),
+        fit: widget.fit,
+        errorBuilder:
+            (_, _, _) => Center(
+              child: Icon(Icons.broken_image_outlined, size: widget.iconSize),
+            ),
+      );
+    }
+
+    if (_loading) {
+      return const Center(
+        child: SizedBox(
+          width: 18,
+          height: 18,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+
+    final url = _resolvedUrl;
+    if (_failed || url == null) {
+      return Center(
+        child: Icon(Icons.broken_image_outlined, size: widget.iconSize),
+      );
+    }
+
+    return Image.network(
+      url,
+      fit: widget.fit,
+      errorBuilder:
+          (_, _, _) => Center(
+            child: Icon(Icons.broken_image_outlined, size: widget.iconSize),
+          ),
+    );
+  }
+}
+
 class _CardPhotoPreview extends StatelessWidget {
   final List<String> photoPaths;
 
@@ -1545,7 +1640,6 @@ class _CardPhotoPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     if (photoPaths.isEmpty) return const SizedBox.shrink();
     final firstPath = photoPaths.first;
-    final isLocal = !kIsWeb && File(firstPath).existsSync();
     final extraCount = photoPaths.length - 1;
 
     return GestureDetector(
@@ -1576,23 +1670,7 @@ class _CardPhotoPreview extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                isLocal
-                    ? Image.file(
-                      File(firstPath),
-                      fit: BoxFit.cover,
-                      errorBuilder:
-                          (_, _, _) => const Center(
-                            child: Icon(Icons.broken_image_outlined, size: 20),
-                          ),
-                    )
-                    : Image.network(
-                      firstPath,
-                      fit: BoxFit.cover,
-                      errorBuilder:
-                          (_, _, _) => const Center(
-                            child: Icon(Icons.broken_image_outlined, size: 20),
-                          ),
-                    ),
+                _RepairPhotoImage(path: firstPath, fit: BoxFit.cover),
                 if (extraCount > 0)
                   Positioned(
                     bottom: 3,
@@ -1625,7 +1703,6 @@ class _CardPhotoPreview extends StatelessWidget {
   }
 
   void _openZoomDialog(BuildContext context, String path) {
-    final isLocal = !kIsWeb && File(path).existsSync();
     showDialog<void>(
       context: context,
       builder:
@@ -1639,10 +1716,11 @@ class _CardPhotoPreview extends StatelessWidget {
                   clipBehavior: Clip.none,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child:
-                        isLocal
-                            ? Image.file(File(path), fit: BoxFit.contain)
-                            : Image.network(path, fit: BoxFit.contain),
+                    child: _RepairPhotoImage(
+                      path: path,
+                      fit: BoxFit.contain,
+                      iconSize: 32,
+                    ),
                   ),
                 ),
                 IconButton(

@@ -1,5 +1,4 @@
-package com.example.mobileshop_saas
-
+package com.brickbybrick.nizaam
 import io.flutter.embedding.android.FlutterActivity
 
 class MainActivity : FlutterActivity()

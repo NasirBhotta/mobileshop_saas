@@ -8,6 +8,7 @@ import '../providers/auth_provider.dart';
 import '../widgets/auth_layout.dart';
 import '../widgets/auth_status_message.dart';
 import '../widgets/auth_text_field.dart';
+import '../widgets/social_login_button.dart';
 
 class SignupScreen extends ConsumerStatefulWidget {
   const SignupScreen({super.key});
@@ -220,6 +221,33 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                         : Text(AppStrings.signupButton),
               ),
             ),
+            const SizedBox(height: 24),
+            const Row(
+              children: [
+                Expanded(child: Divider(color: AppColors.border)),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12),
+                  child: Text(
+                    'OR',
+                    style: TextStyle(color: AppColors.textSecondary),
+                  ),
+                ),
+                Expanded(child: Divider(color: AppColors.border)),
+              ],
+            ),
+            const SizedBox(height: 24),
+            SocialLoginButton(
+              label: 'Continue with Google',
+              icon: Icons.g_mobiledata_rounded,
+              onPressed:
+                  isLoading
+                      ? null
+                      : () async {
+                        await ref
+                            .read(authControllerProvider.notifier)
+                            .loginWithGoogle();
+                      },
+            ),
             const SizedBox(height: 32),
 
             // ── Already have account ──
@@ -235,6 +263,34 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                       style: const TextStyle(
                         color: AppColors.primary,
                         fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Center(
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const Text(
+                    'By signing up, you agree to our ',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: () => context.push('/privacy-policy'),
+                    child: const Text(
+                      'Privacy Policy',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.w600,
+                        decoration: TextDecoration.underline,
                       ),
                     ),
                   ),

@@ -94,6 +94,20 @@ class AccountSettingsController extends StateNotifier<AsyncValue<void>> {
     });
   }
 
+  Future<String?> deleteAccount({String? reason}) async {
+    state = const AsyncLoading();
+    try {
+      await _ref
+          .read(accountSettingsRepositoryProvider)
+          .deleteMyAccount(reason: reason);
+      state = const AsyncData(null);
+      return null;
+    } catch (e, st) {
+      state = AsyncError(e, st);
+      return e.toString().replaceFirst('Exception: ', '');
+    }
+  }
+
   Future<bool> _run(Future<void> Function() action) async {
     state = const AsyncLoading();
 

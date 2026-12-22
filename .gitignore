@@ -46,3 +46,9 @@ app.*.map.json
 /android/app/release
 /installer
 /installer_output
+
+
+# Release signing secrets
+android/key.properties
+*.jks
+*.keystore

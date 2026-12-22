@@ -49,6 +49,17 @@ String friendlyAuthError(Object error) {
   final rawMessage = error is AuthException ? error.message : error.toString();
   final message = rawMessage.toLowerCase();
 
+  if (message.contains('access_denied') ||
+      message.contains('user cancelled') ||
+      message.contains('user canceled')) {
+    return 'Google sign-in cancel ho gaya. Dobara try karein.';
+  }
+
+  if (message.contains('provider is not enabled') ||
+      message.contains('unsupported provider')) {
+    return 'Google sign-in abhi configure nahi hai.';
+  }
+
   if (message.contains('invalid login credentials') ||
       message.contains('invalid credentials')) {
     return 'Email ya password sahi nahi hai.';

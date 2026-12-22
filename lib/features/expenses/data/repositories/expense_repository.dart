@@ -923,9 +923,12 @@ class ExpenseRepository {
         tenantId: tenantId,
         branchId: branchId,
         source: ExpenseSource.recurring,
-      );
+      ).timeout(_networkTimeout);
 
-      await _fetchRemoteRecurringRules(tenantId: tenantId, branchId: branchId);
+      await _fetchRemoteRecurringRules(
+        tenantId: tenantId,
+        branchId: branchId,
+      ).timeout(_networkTimeout);
 
       return (remoteCount as num?)?.toInt() ?? localCount;
     } catch (e) {

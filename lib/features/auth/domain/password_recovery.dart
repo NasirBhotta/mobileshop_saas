@@ -1,7 +1,8 @@
 import 'package:flutter/foundation.dart';
 
-const nativePasswordRecoveryCallback =
-    'io.supabase.mobileshop://login-callback/';
+import 'auth_redirect.dart';
+
+const nativePasswordRecoveryCallback = nativeAuthCallback;
 
 String passwordRecoveryRedirectUrl({Uri? browserUri}) {
   if (!kIsWeb) return nativePasswordRecoveryCallback;

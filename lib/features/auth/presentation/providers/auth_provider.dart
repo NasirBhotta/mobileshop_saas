@@ -38,11 +38,16 @@ class PasswordRecoveryRefresh extends ChangeNotifier {
   bool _isRecovering = false;
 
   PasswordRecoveryRefresh(SupabaseClient client) {
-    _subscription = client.auth.onAuthStateChange.listen((state) {
-      if (state.event != AuthChangeEvent.passwordRecovery) return;
-      _isRecovering = true;
-      notifyListeners();
-    });
+    _subscription = client.auth.onAuthStateChange.listen(
+      (state) {
+        if (state.event != AuthChangeEvent.passwordRecovery) return;
+        _isRecovering = true;
+        notifyListeners();
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        // The auth controller displays callback errors to the user.
+      },
+    );
   }
 
   bool get isRecovering => _isRecovering;
@@ -84,7 +89,13 @@ final authListenerProvider = StreamProvider<void>((ref) async* {
     requestSetupSync(activeUserId);
   }
 
-  await for (final authState in repo.authStateChanges) {
+  final authChanges = repo.authStateChanges.handleError((
+    Object error,
+    StackTrace stackTrace,
+  ) {
+    debugPrint('Authentication state error: $error');
+  });
+  await for (final authState in authChanges) {
     final nextUserId = authState.session?.user.id;
     final userChanged = nextUserId != activeUserId;
     if (authState.event == AuthChangeEvent.signedOut || userChanged) {
@@ -163,14 +174,32 @@ void _invalidateAuthScopedProviders(Ref ref) {
 class AuthController extends StateNotifier<AsyncValue<void>> {
   final AuthRepository _repository;
   final Ref _ref;
+  late final StreamSubscription<AuthState> _authSubscription;
+  bool _googleSignInPending = false;
 
-  AuthController(this._repository, this._ref) : super(const AsyncData(null));
+  AuthController(this._repository, this._ref) : super(const AsyncData(null)) {
+    _authSubscription = _repository.authStateChanges.listen(
+      (authState) {
+        if (_googleSignInPending && authState.session != null) {
+          _googleSignInPending = false;
+          state = const AsyncData(null);
+        }
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        if (_googleSignInPending) {
+          _googleSignInPending = false;
+          state = AsyncError(error, stackTrace);
+        }
+      },
+    );
+  }
 
   void clearStatus() {
     state = const AsyncData(null);
   }
 
   Future<bool> login({required String email, required String password}) async {
+    _googleSignInPending = false;
     state = const AsyncLoading();
     try {
       _invalidateAuthScopedProviders(_ref);
@@ -190,6 +219,7 @@ class AuthController extends StateNotifier<AsyncValue<void>> {
     required String fullName,
     String? phone,
   }) async {
+    _googleSignInPending = false;
     state = const AsyncLoading();
     try {
       _invalidateAuthScopedProviders(_ref);
@@ -209,16 +239,31 @@ class AuthController extends StateNotifier<AsyncValue<void>> {
   }
 
   Future<bool> loginWithGoogle() async {
+    if (state.isLoading) return false;
+    _googleSignInPending = true;
     state = const AsyncLoading();
     try {
-      _invalidateAuthScopedProviders(_ref);
-      await _repository.signInWithGoogle();
-      // Keep loading state active during route navigation
+      final launched = await _repository.signInWithGoogle();
+      if (!launched) {
+        throw const AuthException(
+          'Google sign-in browser could not be opened.',
+        );
+      }
+      // Opening the browser only starts OAuth. The auth stream and router
+      // handle the session after Google redirects back to the application.
+      if (_googleSignInPending) state = const AsyncData(null);
       return true;
     } catch (e, st) {
+      _googleSignInPending = false;
       state = AsyncError(e, st);
       return false;
     }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_authSubscription.cancel());
+    super.dispose();
   }
 
   Future<bool> logout() async {

@@ -55,6 +55,7 @@ import 'package:mobileshop_saas/features/reports/presentation/screens/sales_repo
 import 'package:mobileshop_saas/features/reports/presentation/screens/sales_report_screen.dart';
 import 'package:mobileshop_saas/features/reports/domain/report_entitlement_gate.dart';
 import 'package:mobileshop_saas/features/settings/presentation/screens/account_settings_screen.dart';
+import 'package:mobileshop_saas/features/settings/presentation/screens/privacy_policy_screen.dart';
 import 'package:mobileshop_saas/features/settings/presentation/screens/receipt_settings_screen.dart';
 import 'package:mobileshop_saas/features/suppliers/data/models/procurement_models.dart';
 import 'package:mobileshop_saas/features/suppliers/presentation/screens/po_document_screen.dart';
@@ -94,9 +95,12 @@ class AuthRouterRefresh extends ChangeNotifier {
   late final StreamSubscription<AuthState> _subscription;
 
   AuthRouterRefresh(SupabaseClient client) {
-    _subscription = client.auth.onAuthStateChange.listen((_) {
-      notifyListeners();
-    });
+    _subscription = client.auth.onAuthStateChange.listen(
+      (_) => notifyListeners(),
+      onError: (Object error, StackTrace stackTrace) {
+        // Failed OAuth callbacks do not create a session or a route change.
+      },
+    );
   }
 
   @override
@@ -186,6 +190,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         if (passwordRecoveryRefresh.isRecovering && session != null) {
           return isResetPasswordRoute ? null : '/reset-password';
         }
+
+        // Privacy policy must stay accessible for both signed-out and
+        // signed-in users (including before onboarding completes).
+        if (location == '/privacy-policy') return null;
 
         final prefs = await SharedPreferences.getInstance();
 
@@ -350,6 +358,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/signup',
         builder: (context, state) => const SignupScreen(),
+      ),
+      GoRoute(
+        path: '/privacy-policy',
+        builder: (context, state) => const PrivacyPolicyScreen(),
       ),
       GoRoute(
         path: '/set-staff-password',

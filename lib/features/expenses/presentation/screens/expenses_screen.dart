@@ -201,6 +201,7 @@ class _ExpenseFilters extends ConsumerWidget {
                   error: (_, _) => const SizedBox.shrink(),
                   data: (categories) {
                     return DropdownButtonFormField<String>(
+                      key: ValueKey(selectedCategoryId),
                       initialValue: selectedCategoryId ?? _allCategoryValue,
                       isExpanded: true,
                       decoration: const InputDecoration(

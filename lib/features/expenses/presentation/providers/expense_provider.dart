@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:mobileshop_saas/core/entitlements/entitlement_provider.dart';
@@ -75,6 +76,15 @@ final selectedExpenseSourceProvider = StateProvider<ExpenseSource?>((ref) {
   return null;
 });
 
+Future<void> _tryGenerateRecurringDrafts(ExpenseRepository repository) async {
+  try {
+    await repository.generateDueRecurringDrafts();
+  } catch (error, stackTrace) {
+    debugPrint('Automatic recurring expense generation failed: $error');
+    debugPrintStack(stackTrace: stackTrace);
+  }
+}
+
 // ════════════════════════════════════════
 // READ PROVIDERS
 // ════════════════════════════════════════
@@ -89,19 +99,18 @@ final expenseCategoriesProvider =
 final expensesProvider = FutureProvider.autoDispose<List<ExpenseModel>>((
   ref,
 ) async {
-  final repository = ref.read(expenseRepositoryProvider);
-
-  if (await hasFeatureWithCompatibility(
-    ref.read(entitlementEvaluatorProvider),
-    'expenses.recurring',
-  )) {
-    await repository.generateDueRecurringDrafts();
-  }
-
+  final repository = ref.watch(expenseRepositoryProvider);
   final range = ref.watch(expenseDateRangeProvider);
   final categoryId = ref.watch(selectedExpenseCategoryProvider);
   final status = ref.watch(selectedExpenseStatusProvider);
   final source = ref.watch(selectedExpenseSourceProvider);
+
+  if (await hasFeatureWithCompatibility(
+    ref.watch(entitlementEvaluatorProvider),
+    'expenses.recurring',
+  )) {
+    await _tryGenerateRecurringDrafts(repository);
+  }
 
   return repository.fetchExpenses(
     dateFrom: range.from,
@@ -128,17 +137,16 @@ final activeRecurringExpenseRulesProvider =
 
 final expenseReportProvider =
     FutureProvider.autoDispose<ExpenseProfitReportModel>((ref) async {
-      final repository = ref.read(expenseRepositoryProvider);
-
-      if (await hasFeatureWithCompatibility(
-        ref.read(entitlementEvaluatorProvider),
-        'expenses.recurring',
-      )) {
-        await repository.generateDueRecurringDrafts();
-      }
-
+      final repository = ref.watch(expenseRepositoryProvider);
       final range = ref.watch(expenseDateRangeProvider);
       final categoryId = ref.watch(selectedExpenseCategoryProvider);
+
+      if (await hasFeatureWithCompatibility(
+        ref.watch(entitlementEvaluatorProvider),
+        'expenses.recurring',
+      )) {
+        await _tryGenerateRecurringDrafts(repository);
+      }
 
       return repository.fetchReport(
         dateFrom: range.from,
@@ -256,6 +264,7 @@ class ExpenseController extends StateNotifier<AsyncValue<ExpenseModel?>> {
 
       state = AsyncData(expense);
 
+      _showCreatedExpense(expense);
       _refreshExpenseReads();
 
       return expense;
@@ -340,6 +349,34 @@ class ExpenseController extends StateNotifier<AsyncValue<ExpenseModel?>> {
 
   void reset() {
     state = const AsyncData(null);
+  }
+
+  void _showCreatedExpense(ExpenseModel expense) {
+    final date = DateTime(
+      expense.expenseDate.year,
+      expense.expenseDate.month,
+      expense.expenseDate.day,
+    );
+    final range = _ref.read(expenseDateRangeProvider);
+    if (date.isBefore(range.from) || date.isAfter(range.to)) {
+      _ref.read(expenseDateRangeProvider.notifier).state = ExpenseDateRange(
+        from: DateTime(date.year, date.month, 1),
+        to: date,
+      );
+    }
+
+    final category = _ref.read(selectedExpenseCategoryProvider);
+    if (category != null && category != expense.categoryId) {
+      _ref.read(selectedExpenseCategoryProvider.notifier).state = null;
+    }
+    final status = _ref.read(selectedExpenseStatusProvider);
+    if (status != null && status != expense.status) {
+      _ref.read(selectedExpenseStatusProvider.notifier).state = null;
+    }
+    final source = _ref.read(selectedExpenseSourceProvider);
+    if (source != null && source != expense.source) {
+      _ref.read(selectedExpenseSourceProvider.notifier).state = null;
+    }
   }
 
   void _refreshExpenseReads() {
@@ -496,7 +533,7 @@ class ExpenseSyncController extends StateNotifier<AsyncValue<void>> {
         'expenses.recurring',
       );
       if (recurringEnabled) {
-        await repository.generateDueRecurringDrafts();
+        await _tryGenerateRecurringDrafts(repository);
       }
 
       Future<void> safelyRefresh(Future<Object?> refresh) async {

@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../onboarding/data/repositories/setup_flow_repository.dart';
+import '../../domain/auth_redirect.dart';
 
 class AuthRepository {
   final SupabaseClient _client = Supabase.instance.client;
@@ -48,11 +50,13 @@ class AuthRepository {
     return response;
   }
 
-  // ── Google Sign In (Web + Mobile) ──
+  // ── Google Sign In (Browser OAuth) ──
   Future<bool> signInWithGoogle() {
     return _client.auth.signInWithOAuth(
       OAuthProvider.google,
-      redirectTo: 'io.supabase.mobileshop://login-callback/',
+      redirectTo: googleOAuthRedirectUrl(),
+      authScreenLaunchMode:
+          kIsWeb ? LaunchMode.platformDefault : LaunchMode.externalApplication,
     );
   }
 

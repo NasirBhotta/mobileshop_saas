@@ -258,6 +258,62 @@ class AccountSettingsRepository {
     }
   }
 
+  Future<void> deleteMyAccount({String? reason}) async {
+    final userId = _currentUser.id;
+    final cleanReason =
+        reason != null && reason.trim().isNotEmpty ? reason.trim() : null;
+
+    var usedFallbackRpc = false;
+    try {
+      final response = await _client.functions
+          .invoke('delete-account', body: {'reason': cleanReason})
+          .timeout(const Duration(seconds: 20));
+      if (response.status >= 400) {
+        final message = _extractFunctionErrorMessage(response.data);
+        throw Exception(message ?? 'Account deletion failed.');
+      }
+    } on FunctionException catch (error) {
+      if (error.status == 404) {
+        usedFallbackRpc = true;
+      } else {
+        final message = _extractFunctionErrorMessage(error.details);
+        throw Exception(
+          message ?? error.reasonPhrase ?? 'Account deletion failed.',
+        );
+      }
+    }
+
+    if (usedFallbackRpc) {
+      try {
+        await _client
+            .rpc('delete_my_account', params: {'p_reason': cleanReason})
+            .timeout(const Duration(seconds: 15));
+      } on PostgrestException catch (error) {
+        throw Exception(
+          error.message.isNotEmpty ? error.message : 'Account deletion failed.',
+        );
+      }
+    }
+
+    await OfflineStore.clearUserSessionCache(userId);
+    await _client.auth.signOut(scope: SignOutScope.local);
+  }
+
+  String? _extractFunctionErrorMessage(dynamic data) {
+    if (data is Map) {
+      for (final key in const ['error', 'message', 'error_description']) {
+        final value = data[key];
+        if (value is String && value.trim().isNotEmpty) {
+          return value.trim();
+        }
+      }
+    }
+    if (data is String && data.trim().isNotEmpty) {
+      return data.trim();
+    }
+    return null;
+  }
+
   Future<void> syncOfflineMutations({String? userId}) async {
     final effectiveUserId = userId ?? _client.auth.currentUser?.id;
     if (effectiveUserId == null) return;

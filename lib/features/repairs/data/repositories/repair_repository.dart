@@ -17,6 +17,7 @@ import 'package:mobileshop_saas/features/repairs/data/models/repair_payment_mode
 import 'package:mobileshop_saas/features/repairs/data/local/repair_payment_local_committer.dart';
 import 'package:mobileshop_saas/features/repairs/data/local/repair_financial_local_committer.dart';
 import 'package:mobileshop_saas/features/repairs/data/models/repair_part_model.dart';
+import 'package:mobileshop_saas/features/repairs/data/services/repair_photo_url_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 import 'package:mobileshop_saas/core/entitlements/entitlement_evaluator.dart';
@@ -216,7 +217,7 @@ class RepairRepository {
     required String localPath,
   }) async {
     try {
-      if (localPath.startsWith('http://') || localPath.startsWith('https://')) {
+      if (RepairPhotoUrlService.isUploadedReference(localPath)) {
         return localPath;
       }
       if (kIsWeb) return null;
@@ -230,7 +231,7 @@ class RepairRepository {
 
       final bytes = await file.readAsBytes();
       await _client.storage
-          .from('repair-photos')
+          .from(RepairPhotoUrlService.bucketId)
           .uploadBinary(
             storagePath,
             bytes,
@@ -238,10 +239,7 @@ class RepairRepository {
           )
           .timeout(const Duration(seconds: 10));
 
-      final publicUrl = _client.storage
-          .from('repair-photos')
-          .getPublicUrl(storagePath);
-      return publicUrl;
+      return storagePath;
     } catch (e) {
       debugPrint('Repair photo upload failed: $e');
       return null;
@@ -323,7 +321,7 @@ class RepairRepository {
             _ => 'image/jpeg',
           };
           await _client.storage
-              .from('repair-photos')
+              .from(RepairPhotoUrlService.bucketId)
               .uploadBinary(
                 storagePath,
                 bytes,
@@ -333,15 +331,13 @@ class RepairRepository {
                 ),
               )
               .timeout(const Duration(seconds: 20));
-          ticketPhotoPaths[index] = _client.storage
-              .from('repair-photos')
-              .getPublicUrl(storagePath);
+          ticketPhotoPaths[index] = storagePath;
         }
       } catch (error) {
         if (attemptedStoragePaths.isNotEmpty) {
           try {
             await _client.storage
-                .from('repair-photos')
+                .from(RepairPhotoUrlService.bucketId)
                 .remove(attemptedStoragePaths);
           } catch (_) {
             // Cleanup is best-effort; keep the upload error visible to the user.
@@ -418,8 +414,8 @@ class RepairRepository {
 
     try {
       final uploadedPhotos = <String>[];
-      for (final path in photoPaths) {
-        if (path.startsWith('http://') || path.startsWith('https://')) {
+      for (final path in ticketPhotoPaths) {
+        if (RepairPhotoUrlService.isUploadedReference(path)) {
           uploadedPhotos.add(path);
         } else {
           final uploaded = await uploadRepairPhoto(
@@ -1687,8 +1683,7 @@ class RepairRepository {
     if (rawPhotos.isNotEmpty && tenantId.isNotEmpty && ticketId.isNotEmpty) {
       if (kIsWeb &&
           rawPhotos.any(
-            (path) =>
-                !path.startsWith('http://') && !path.startsWith('https://'),
+            (path) => !RepairPhotoUrlService.isUploadedReference(path),
           )) {
         throw StateError(
           'A pending repair photo is a local file. Re-add it in the web app before syncing this ticket.',
@@ -1696,7 +1691,7 @@ class RepairRepository {
       }
       final syncedPhotos = <String>[];
       for (final path in rawPhotos) {
-        if (path.startsWith('http://') || path.startsWith('https://')) {
+        if (RepairPhotoUrlService.isUploadedReference(path)) {
           syncedPhotos.add(path);
         } else {
           final uploaded = await uploadRepairPhoto(
