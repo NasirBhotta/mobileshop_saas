@@ -7,7 +7,7 @@ class BranchPermissionSnapshot {
   final bool hasActiveBranchRole;
   final Set<String> rolePermissionKeys;
   final Map<String, bool> permissionOverrides;
-
+// comments are added
   const BranchPermissionSnapshot({
     required this.isOwner,
     required this.hasBranchConfiguration,

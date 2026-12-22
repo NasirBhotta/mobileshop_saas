@@ -9,7 +9,7 @@ class BarcodeCameraScanner extends StatefulWidget {
       MaterialPageRoute(builder: (_) => const BarcodeCameraScanner()),
     );
   }
-
+/// commented
   @override
   State<BarcodeCameraScanner> createState() => _BarcodeCameraScannerState();
 }
